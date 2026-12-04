@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f172a" id="meta-theme-color">
+  <meta name="description" content="台灣救護義消個人值勤、救護趟次與繼續教育紀錄">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>救護值勤紀錄</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="top-bar" id="top-bar">
+      <div class="top-bar-row">
+        <div class="shift-pill" id="status-shift" role="status" aria-live="polite">
+          <span class="status-dot"></span>
+          <span class="shift-pill-text">讀取中…</span>
+        </div>
+        <div class="sync-bar" id="status-sync">
+          <span class="sync-indicator" id="sync-text">準備中</span>
+          <button type="button" class="btn-sync-now" id="btn-sync-now" aria-label="立即同步">立即同步</button>
+        </div>
+      </div>
+      <div class="overdue-banner" id="overdue-banner" hidden role="alert">
+        <div class="overdue-text" id="overdue-text">已出勤超過 12 小時，是否忘記收班？</div>
+        <button type="button" class="btn-overdue-fix" id="btn-overdue-fix">修正下班時間</button>
+      </div>
+    </header>
+
+    <main id="view-root" class="view-root" tabindex="-1"></main>
+
+    <div id="action-dock" class="action-dock" hidden></div>
+
+    <nav id="bottom-nav" class="bottom-nav" aria-label="主導覽"></nav>
+  </div>
+
+  <div id="modal-root" class="modal-root" hidden></div>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>
+</body>
+</html>

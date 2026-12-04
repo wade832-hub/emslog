@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="救護值勤紀錄">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#dc2626"/>
+      <stop offset="100%" stop-color="#991b1b"/>
+    </linearGradient>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#450a0a" flood-opacity="0.35"/>
+    </filter>
+  </defs>
+  <!-- 全出血紅底，兼作 maskable 安全邊距（前景元素位於中央 68% 內，四周保留逾 15% 邊距） -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- 外圈柔和光環（位於 10% 安全區內：r=196 -> 60..452） -->
+  <circle cx="256" cy="256" r="184" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="14"/>
+  <!-- 白色救護十字 -->
+  <g filter="url(#shadow)">
+    <rect x="212" y="116" width="88" height="280" rx="22" fill="#ffffff"/>
+    <rect x="116" y="212" width="280" height="88" rx="22" fill="#ffffff"/>
+  </g>
+  <!-- 中心心電脈搏線（紅色切割出救護意象） -->
+  <path d="M138 256 H204 L224 218 L250 296 L276 232 L294 256 H374" fill="none" stroke="#dc2626" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
