@@ -1,6 +1,7 @@
 // App Shell 離線快取（Cache-First）。僅快取同源 GET，絕不攔截或快取跨源／POST 請求。
 
-const CACHE_VERSION = 'emslog-v1';
+// 每次更新 App 檔案都要改版本號，手機才會抓到新版
+const CACHE_VERSION = 'emslog-v2';
 
 const APP_SHELL = [
   './',
@@ -56,7 +57,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    // 頁面導覽忽略查詢字串（例如從主畫面開啟的 ./?source=pwa）
+    caches.match(request, { ignoreSearch: request.mode === 'navigate' }).then((cached) => {
       if (cached) return cached;
       return fetch(request)
         .then((response) => {
