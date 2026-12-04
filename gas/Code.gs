@@ -83,8 +83,16 @@ function parseTime_(s) {
 
 // ---------------- 試算表 ----------------
 
+/**
+ * 綁定在試算表上的專案直接用目前的試算表；
+ * 獨立專案則用「指令碼屬性」SHEET_ID 指定的試算表。
+ */
 function ss_() {
-  return SpreadsheetApp.getActiveSpreadsheet();
+  const active = SpreadsheetApp.getActiveSpreadsheet();
+  if (active) return active;
+  const id = PropertiesService.getScriptProperties().getProperty('SHEET_ID');
+  if (!id) throw new Error('找不到試算表：請在「專案設定 → 指令碼屬性」新增 SHEET_ID（試算表網址 /d/ 後面那串）');
+  return SpreadsheetApp.openById(id);
 }
 
 function sheet_(type) {
@@ -293,9 +301,14 @@ function setup() {
   if (!props.getProperty('SECRET')) props.setProperty('SECRET', newSecret_());
   // 每小時檢查未收班
   ScriptApp.getProjectTriggers()
-    .filter((t) => t.getHandlerFunction() === 'checkOpenShifts')
+    .filter((t) => ['checkOpenShifts', 'onEdit', 'onOpen'].indexOf(t.getHandlerFunction()) >= 0)
     .forEach((t) => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('checkOpenShifts').timeBased().everyHours(1).create();
+  // 獨立專案沒有簡易觸發條件，改裝可安裝的觸發條件（綁定專案不需要，避免重複執行）
+  if (!SpreadsheetApp.getActiveSpreadsheet()) {
+    ScriptApp.newTrigger('onEdit').forSpreadsheet(ss_()).onEdit().create();
+    ScriptApp.newTrigger('onOpen').forSpreadsheet(ss_()).onOpen().create();
+  }
   const def = ss_().getSheetByName('工作表1') || ss_().getSheetByName('Sheet1');
   if (def && def.getLastRow() === 0 && ss_().getSheets().length > 1) ss_().deleteSheet(def);
   alert_('初始化完成！\n\n密鑰：' + props.getProperty('SECRET') + '\n\n接下來請依 SETUP.md 部署為網頁應用程式。');
