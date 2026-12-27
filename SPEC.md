@@ -1,6 +1,6 @@
 # 救護值勤紀錄 — 規格（三方共用）
 
-個人用 PWA，使用者是台灣救護義消，Android Chrome。程式碼放在 GitHub Pages（公開），資料同步到使用者自己的 Google 試算表（Google Apps Script 後端）。**不收任何病患資料。**
+個人用 PWA，使用者是台灣救護義消，Android Chrome。程式碼放在 GitHub Pages（公開），資料同步到使用者自己的 Google 試算表（Google Apps Script 後端）。**不收可直接識別病患的資料（姓名、地址、身分證、電話）；案件細節供本人檢討學習用。**
 
 ## 技術原則
 - 純 HTML/CSS/原生 JS ES modules，**不需要建置工具**，直接放 GitHub Pages。
@@ -27,10 +27,13 @@
 共同欄位：`id`（UUID）、`updatedAt`（本地 ISO）、`deleted`（布林，軟刪除）、`_dirty`（僅本地，尚未同步）。
 
 - **shift 出勤**：`start`, `end`（未收班為 `null`）, `note`
-- **run 救護趟次**：`shiftId`, `depart` 出發, `return` 返隊（進行中為 `null`）, `category` 案件類別, `outcome` 結果, `hospital`, `interventions`（字串陣列）, `note` 心得
+- **run 救護趟次**：`shiftId`, `depart` 出發, `return` 返隊（進行中為 `null`）, `category` 案件類別, `outcome` 結果, `hospital`, `interventions`（字串陣列）, `note` 心得、以及細節欄位（見下）
   - 類別：內科、外科、OHCA、車禍、其他
   - 結果：送醫、未送醫、取消空跑（取消／空跑也算一趟）
-  - 處置：CPR、AED、給氧、固定、止血
+  - 處置：見 `js/model.js` 的 `INTERVENTIONS`（名稱不可含「、」或逗號）
+  - 細節（全部選填）：`memo` 記憶點, `complaint` 主訴, `ageBand` 年齡層, `sex`, `good`, `improve`, `advice`, `discuss` 想再討論, `detailDone` 已補完, `detail`（時間點、多組生命徵象、評估；結構見 `js/detail.js`）
+  - `timesText`／`vitalsText`／`assessText`：存檔時由 `detail` 產生，只供在試算表上閱讀
+  - 待補＝已返隊、非取消空跑、`detailDone` 不為 true
 - **ceCycle 繼續教育週期**：`level` 證照等級（EMT-1／EMT-2／EMT-P）, `startDate`, `expiryDate`（`YYYY-MM-DD`）, `requiredHours`, `archived`
 - **ceCourse 課程**：`cycleId`, `date`, `name`, `organizer` 主辦單位, `hours`, `category` 課程類別, `certNo` 證明字號
 
@@ -52,6 +55,7 @@
 - `{"secret": "...", "action": "sync", "records": [{"type": "shifts", "record": {...}}]}` → GAS 以 `updatedAt` 較新者為準寫入，回傳 `{"ok": true, "data": {"shifts": [...], "runs": [...], "ceCycles": [...], "ceCourses": [...]}}`（全部資料）。
 - 用戶端合併：伺服器那筆 `updatedAt` 較新 → 採用；本地有未同步修改且較新 → 保留本地，下次推送。
 - 使用者直接改試算表時，`onEdit` 會更新該列的「更新時間」，下次同步就會拉回手機。
+- 後端資料版本：`ping` 回傳 `schema`。App 需要 2 以上，否則不推送（舊後端會丟掉新欄位）。試算表新欄位只能加在最後面。
 - 密鑰錯誤 → `{"ok": false, "error": "unauthorized"}`。
 
 ## UI 需求（Antigravity）

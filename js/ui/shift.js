@@ -2,9 +2,12 @@
 
 import * as service from '../service.js';
 import * as calc from '../calc.js';
+import { needsDetail } from '../detail.js';
 import { formatDateTime } from '../model.js';
 import { el, clear, formatTimeRange, showToast } from './dom.js';
 import { openShiftForm, openRunForm, openFixEndTimeModal, tryEndShift } from './forms.js';
+import { openDetailForm, openRunView, runSummary } from './detail.js';
+import { showPendingRuns } from './records.js';
 
 function renderRunCard(shiftId, run) {
   const isOpen = !run.return;
@@ -39,6 +42,7 @@ function renderRunCard(shiftId, run) {
       el('span', { className: 'run-time', text: formatTimeRange(run.depart, run.return) }),
       elapsedBadge
     ),
+    isOpen ? null : runSummary(run),
     tags.length ? el('div', { className: 'tag-row' }, ...tags) : null,
     run.note ? el('div', { className: 'note-preview', text: run.note }) : null,
     el(
@@ -51,19 +55,40 @@ function renderRunCard(shiftId, run) {
             text: '返隊填寫',
             onClick: () => openRunForm({ shiftId, run, isFinish: true }),
           })
-        : null,
+        : el('button', {
+            type: 'button',
+            className: 'btn btn-secondary btn-sm btn-flex-1',
+            text: '查看',
+            onClick: () => openRunView(run),
+          }),
       el('button', {
         type: 'button',
         className: 'btn btn-secondary btn-sm btn-flex-1',
-        text: isOpen ? '編輯' : '編輯／刪除',
+        text: isOpen ? '記細節' : needsDetail(run) ? '補細節' : '編輯細節',
+        onClick: () => openDetailForm(run),
+      }),
+      el('button', {
+        type: 'button',
+        className: 'btn btn-secondary btn-sm btn-flex-1',
+        text: '編輯',
         onClick: () => openRunForm({ shiftId, run }),
       })
     )
   );
 }
 
+function renderPendingCard(count) {
+  return el(
+    'section',
+    { className: 'card card-warn' },
+    el('div', { style: { fontWeight: '700', marginBottom: '10px' }, text: `有 ${count} 趟還沒補細節，趁記得時補一下` }),
+    el('button', { type: 'button', className: 'btn btn-secondary btn-block', text: '去補細節', onClick: showPendingRuns })
+  );
+}
+
 export async function renderShiftView(container, dock) {
   const openShift = await service.getOpenShift();
+  const pendingCount = openShift ? 0 : (await service.listPendingRuns()).length;
   clear(container);
   clear(dock);
 
@@ -97,6 +122,8 @@ export async function renderShiftView(container, dock) {
         )
       )
     );
+
+    if (pendingCount) container.appendChild(renderPendingCard(pendingCount));
 
     container.appendChild(
       el(

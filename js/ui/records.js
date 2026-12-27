@@ -4,10 +4,15 @@ import * as service from '../service.js';
 import * as calc from '../calc.js';
 import { el, clear, formatDateWithWeekday, formatTimeRange, confirmDialog, showToast } from './dom.js';
 import { openShiftForm, openRunForm, openFixEndTimeModal } from './forms.js';
+import { openDetailForm, openRunView, runSummary } from './detail.js';
+import { matchesQuery, needsDetail } from '../detail.js';
+import { CATEGORIES } from '../model.js';
 
 const nowInit = new Date();
 const state = {
-  filterMode: 'month', // 'month' | 'all'
+  filterMode: 'month', // 'month' | 'all' | 'runs'
+  runFilter: '', // '' | 'pending' | 'discuss' | 案件類別
+  query: '',
   year: nowInit.getFullYear(),
   month: nowInit.getMonth() + 1,
   expandedIds: new Set(),
@@ -26,6 +31,98 @@ function stepMonth(delta) {
   }
   state.year = y;
   state.month = m;
+}
+
+/** 跳到「找案件」並只看待補細節的趟次（出勤頁的提醒用） */
+export function showPendingRuns() {
+  state.filterMode = 'runs';
+  state.runFilter = 'pending';
+  state.query = '';
+  state.visibleLimit = 20;
+  window.location.hash = 'records';
+}
+
+/** 找案件：搜尋＋篩選。輸入時只重畫清單，不重建輸入框。 */
+function renderRunSearch(container, runs) {
+  const listEl = el('div', { className: 'list-stack' });
+  const pending = runs.filter(needsDetail).length;
+  const filters = [
+    ['', '全部'],
+    ['pending', `待補（${pending}）`],
+    ['discuss', '想再討論'],
+    ...CATEGORIES.map((c) => [c, c]),
+  ];
+  const filterEl = el('div', { className: 'chip-list' });
+
+  const paint = () => {
+    for (const b of filterEl.children) {
+      const on = b.dataset.value === state.runFilter;
+      b.classList.toggle('is-selected', on);
+      b.setAttribute('aria-pressed', String(on));
+    }
+    const f = state.runFilter;
+    const found = runs.filter(
+      (r) =>
+        (!f || (f === 'pending' ? needsDetail(r) : f === 'discuss' ? r.discuss : r.category === f)) &&
+        matchesQuery(r, state.query)
+    );
+    clear(listEl);
+    listEl.appendChild(el('div', { className: 'text-muted', role: 'status', text: `找到 ${found.length} 趟` }));
+    for (const run of found.slice(0, state.visibleLimit)) {
+      listEl.appendChild(
+        el('div', { className: 'text-muted run-date', text: formatDateWithWeekday(run.depart) })
+      );
+      listEl.appendChild(renderRunRow(run.shiftId, run));
+    }
+    if (found.length > state.visibleLimit) {
+      listEl.appendChild(
+        el('button', {
+          type: 'button',
+          className: 'btn btn-secondary btn-block',
+          text: `載入更多（還有 ${found.length - state.visibleLimit} 趟）`,
+          onClick: () => {
+            state.visibleLimit += 20;
+            paint();
+          },
+        })
+      );
+    }
+  };
+
+  for (const [value, label] of filters) {
+    filterEl.appendChild(
+      el('button', {
+        type: 'button',
+        className: 'chip-btn',
+        dataset: { value },
+        text: label,
+        onClick: () => {
+          state.runFilter = value;
+          state.visibleLimit = 20;
+          paint();
+        },
+      })
+    );
+  }
+
+  container.appendChild(
+    el('input', {
+      type: 'search',
+      id: 'run-search',
+      className: 'input',
+      'aria-label': '搜尋案件',
+      placeholder: '搜尋：中風、12/27、醫院、左側…',
+      value: state.query,
+      onInput: (e) => {
+        state.query = e.target.value;
+        state.visibleLimit = 20;
+        paint();
+      },
+    })
+  );
+  container.appendChild(filterEl);
+  container.appendChild(listEl);
+  paint();
 }
 
 function renderRunRow(shiftId, run) {
@@ -55,8 +152,14 @@ function renderRunRow(shiftId, run) {
         el('button', {
           type: 'button',
           className: 'btn btn-secondary btn-sm',
-          text: isOpen ? '返隊' : '編輯',
-          onClick: () => openRunForm({ shiftId, run, isFinish: isOpen }),
+          text: isOpen ? '返隊' : '查看',
+          onClick: () => (isOpen ? openRunForm({ shiftId, run, isFinish: true }) : openRunView(run)),
+        }),
+        el('button', {
+          type: 'button',
+          className: 'btn btn-secondary btn-sm',
+          text: isOpen ? '記細節' : needsDetail(run) ? '補細節' : '編輯',
+          onClick: () => openDetailForm(run),
         }),
         el('button', {
           type: 'button',
@@ -76,6 +179,7 @@ function renderRunRow(shiftId, run) {
         })
       )
     ),
+    isOpen ? null : runSummary(run),
     tags.length ? el('div', { className: 'tag-row' }, ...tags) : null,
     run.note ? el('div', { className: 'note-preview', text: run.note }) : null
   );
@@ -84,6 +188,10 @@ function renderRunRow(shiftId, run) {
 export async function renderRecordsView(container, dock) {
   const [shifts, overlapIds] = await Promise.all([service.listShifts(), service.overlappingShiftIds()]);
   const rerender = () => renderRecordsView(container, dock);
+  const allRuns = state.filterMode === 'runs' ? await service.listRuns() : [];
+  // 背景同步會重畫畫面；記住搜尋框的焦點與游標
+  const oldSearch = document.getElementById('run-search');
+  const caret = oldSearch && document.activeElement === oldSearch ? oldSearch.selectionStart : null;
 
   clear(container);
   clear(dock);
@@ -95,7 +203,7 @@ export async function renderRecordsView(container, dock) {
     el('button', {
       type: 'button',
       className: `segmented-btn ${state.filterMode === 'month' ? 'is-active' : ''}`,
-      text: '按月份查看',
+      text: '按月份',
       onClick: () => {
         state.filterMode = 'month';
         rerender();
@@ -104,15 +212,37 @@ export async function renderRecordsView(container, dock) {
     el('button', {
       type: 'button',
       className: `segmented-btn ${state.filterMode === 'all' ? 'is-active' : ''}`,
-      text: `全部紀錄（${shifts.length}）`,
+      text: `全部（${shifts.length}）`,
       onClick: () => {
         state.filterMode = 'all';
+        state.visibleLimit = 20;
+        rerender();
+      },
+    }),
+    el('button', {
+      type: 'button',
+      className: `segmented-btn ${state.filterMode === 'runs' ? 'is-active' : ''}`,
+      text: '找案件',
+      onClick: () => {
+        state.filterMode = 'runs';
         state.visibleLimit = 20;
         rerender();
       },
     })
   );
   container.appendChild(modeBar);
+
+  if (state.filterMode === 'runs') {
+    dock.hidden = true;
+    container.classList.remove('has-dock');
+    renderRunSearch(container, allRuns);
+    if (caret != null) {
+      const input = document.getElementById('run-search');
+      input.focus({ preventScroll: true });
+      input.setSelectionRange(caret, caret);
+    }
+    return;
+  }
 
   if (state.filterMode === 'month') {
     container.appendChild(

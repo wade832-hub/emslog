@@ -9,6 +9,9 @@ import * as store from './store.js';
 import { bus } from './service.js';
 import { TYPES, toLocalISO } from './model.js';
 
+/** App 需要的後端資料版本。舊版後端會丟掉不認識的欄位，所以版本不足時不推送。 */
+export const REQUIRED_SCHEMA = 2;
+
 export const syncBus = new EventTarget();
 
 const status = {
@@ -74,6 +77,23 @@ async function refreshPending() {
 
 const clean = ({ _dirty, ...r }) => r;
 
+/** 確認後端支援目前的欄位（確認過就記住，換網址會重新確認） */
+async function ensureSchema(url, secret) {
+  if ((await store.getMeta('schemaOk')) === `${REQUIRED_SCHEMA}|${url}`) return;
+  const info = await call(url, { secret, action: 'ping' });
+  if (!(Number(info?.schema) >= REQUIRED_SCHEMA)) {
+    throw new Error('試算表後端是舊版，請先更新 Apps Script。資料仍安全存在手機裡。');
+  }
+  await store.setMeta('schemaOk', `${REQUIRED_SCHEMA}|${url}`);
+}
+
+/** 試算表的細節欄被改壞時（detailError），保留手機上的細節 */
+function fromServer(rec, local) {
+  const { detailError, ...r } = rec;
+  if (detailError && local?.detail) r.detail = local.detail;
+  return { ...r, _dirty: false };
+}
+
 /** 檢查伺服器回傳格式，不合格就丟錯（避免清空或寫入壞資料） */
 function validateServerData(data) {
   if (!data || typeof data !== 'object') throw new Error('伺服器回傳資料格式錯誤');
@@ -92,12 +112,14 @@ async function merge(serverData, pushed) {
   for (const type of TYPES) {
     for (const rec of serverData[type]) {
       await store.mergeRecord(type, rec.id, (local) => {
-        if (!local) return { ...rec, _dirty: false };
+        if (!local) return fromServer(rec, null);
         const wasPushed = pushed.get(`${type}:${rec.id}`) === local.updatedAt;
         if (local._dirty && !wasPushed) return null; // 同步途中又被修改，留待下次推送
+        // 推送後伺服器仍是舊版＝後端沒有收下，保持待同步
+        if (local._dirty && Date.parse(rec.updatedAt) < Date.parse(local.updatedAt)) return null;
         // 本地已同步（或剛推送成功）：取較新的一方
         return Date.parse(rec.updatedAt) >= Date.parse(local.updatedAt)
-          ? { ...rec, _dirty: false }
+          ? fromServer(rec, local)
           : { ...clean(local), _dirty: false };
       });
     }
@@ -140,6 +162,7 @@ export async function syncNow({ restore = false } = {}) {
     }
     setStatus({ state: 'syncing', error: null });
     try {
+      await ensureSchema(url, secret);
       const dirty = restore ? [] : await store.getDirty();
       const pushed = new Map(dirty.map(({ type, record }) => [`${type}:${record.id}`, record.updatedAt]));
       const data = await call(url, {
@@ -147,6 +170,10 @@ export async function syncNow({ restore = false } = {}) {
         action: 'sync',
         records: dirty.map(({ type, record }) => ({ type, record: clean(record) })),
       });
+      if (!(Number(data?.schema) >= REQUIRED_SCHEMA)) {
+        await store.setMeta('schemaOk', '');
+        throw new Error('試算表後端是舊版，請先更新 Apps Script。資料仍安全存在手機裡。');
+      }
       validateServerData(data);
       if (restore) await store.replaceAllRecords(data);
       else await merge(data, pushed);

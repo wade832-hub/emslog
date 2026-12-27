@@ -590,7 +590,10 @@ export async function openRunForm({ shiftId, run = null, isNew = false, isFinish
       if (isFinish && !creating && returnIso) {
         saved = await service.finishRun(editing.id, fields);
       } else {
-        saved = await service.saveRun({ ...editing, ...fields });
+        // 表單開著時背景同步可能更新過這筆：以最新版為底，只覆寫本表單的欄位
+        const latest = creating ? editing : await service.getRun(editing.id);
+        if (!latest) throw new Error('這趟紀錄已在別處刪除，無法儲存');
+        saved = await service.saveRun({ ...latest, ...fields });
       }
       closeModal();
       showToast(isFinish ? '已完成返隊紀錄' : creating ? '已新增救護趟次' : '已更新救護趟次', 'success');

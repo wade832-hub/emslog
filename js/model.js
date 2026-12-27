@@ -4,7 +4,11 @@ export const TYPES = ['shifts', 'runs', 'ceCycles', 'ceCourses'];
 
 export const CATEGORIES = ['內科', '外科', 'OHCA', '車禍', '其他'];
 export const OUTCOMES = ['送醫', '未送醫', '取消空跑'];
-export const INTERVENTIONS = ['CPR', 'AED', '給氧', '固定', '止血'];
+// 名稱不可含「、」或逗號（試算表用它們分隔）
+export const INTERVENTIONS = [
+  'CPR', 'AED', '給氧', '固定', '止血',
+  'BVM', '呼吸道', '抽吸', '心電圖', '測血糖', '頸圈', '長背板', '包紮', '靜脈注射', '給藥',
+];
 export const CE_LEVELS = ['EMT-1', 'EMT-2', 'EMT-P'];
 
 export const OVERDUE_HOURS = 12;
@@ -81,6 +85,16 @@ export function newRun(shiftId, depart = toLocalISO()) {
     hospital: '',
     interventions: [],
     note: '',
+    memo: '',
+    complaint: '',
+    ageBand: '',
+    sex: '',
+    good: '',
+    improve: '',
+    advice: '',
+    discuss: false,
+    detailDone: false,
+    detail: { times: { arrive: null, leave: null, hospital: null }, vitals: [], assess: {} },
   };
 }
 

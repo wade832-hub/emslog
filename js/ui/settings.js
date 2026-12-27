@@ -427,7 +427,7 @@ export async function renderSettingsView(container, dock) {
       el('div', { className: 'section-header' }, el('h2', { className: 'section-title', text: '隱私與資料原則' })),
       el('div', {
         className: 'privacy-hint',
-        text: '本工具僅供個人紀錄值勤時數、趟次與繼續教育，不蒐集任何病患個人資料。請勿於備註或心得中填寫病患姓名、地址、身分證字號或電話。',
+        text: '本工具僅供個人紀錄值勤時數、趟次與繼續教育，以及供自己檢討學習的案件細節（年齡層、生命徵象、評估）。資料存在這支手機，設定同步後也會存到你自己的 Google 試算表。請勿填寫病患姓名、地址、身分證字號或電話；分享試算表、備份檔或截圖前，請留意內容仍可能讓人認出個案。',
       })
     )
   );

@@ -434,7 +434,7 @@ export async function renderStatsView(container, dock) {
   // 類別、結果、處置分布
   container.appendChild(renderDistributionCard('案件類別分布', stats.byCategory, CATEGORIES, 'primary'));
   container.appendChild(renderDistributionCard('救護結果分布', stats.byOutcome, OUTCOMES, 'outcome'));
-  container.appendChild(renderDistributionCard('處置執行統計', stats.byIntervention, INTERVENTIONS));
+  container.appendChild(renderDistributionCard('處置執行統計', stats.byIntervention, INTERVENTIONS.filter((k, i) => i < 5 || stats.byIntervention[k])));
 
   // 里程碑進度
   container.appendChild(

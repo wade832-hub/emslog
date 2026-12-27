@@ -1329,3 +1329,104 @@ button:disabled {
     max-height: 86dvh;
   }
 }
+
+/* 案件細節與回顧 */
+.textarea-sm { min-height: 64px; }
+
+.fold {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.fold > summary {
+  min-height: 48px;
+  padding: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 12px 14px;
+}
+
+.vital-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.vital-card .input { background: var(--surface); }
+
+.vital-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+
+.vital-head .btn-danger { grid-area: 1 / 2; }
+
+.vital-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vital-cell { min-width: 0; }
+
+.vital-label {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-3);
+}
+
+.bp-row,
+.gcs-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bp-row .input,
+.gcs-row .input { flex: 1; min-width: 0; padding: 10px 8px; }
+
+.check-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  font-weight: 700;
+}
+
+.check-line input { width: 22px; height: 22px; accent-color: var(--accent); }
+
+.view-title { font-size: 1.12rem; font-weight: 800; overflow-wrap: anywhere; }
+.view-block { display: flex; flex-direction: column; gap: 8px; }
+.view-block h3 { margin: 0; font-size: 0.95rem; }
+.view-text > div { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.vital-read {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.assess-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.run-summary { display: flex; flex-direction: column; gap: 6px; }
+.run-title { font-weight: 800; overflow-wrap: anywhere; }
+.run-memo { color: var(--text-2); overflow-wrap: anywhere; }

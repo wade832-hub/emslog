@@ -2,6 +2,7 @@
 
 import * as store from './store.js';
 import * as calc from './calc.js';
+import * as detail from './detail.js';
 import { newShift, newRun, newCeCycle, newCeCourse, toLocalISO, TYPES } from './model.js';
 
 /** 資料變動事件：bus.addEventListener('change', e => e.detail = { type, id }) */
@@ -129,14 +130,24 @@ export async function finishRun(id, fields = {}) {
 
 /** 新增或編輯趟次 */
 export async function saveRun(run) {
-  const errs = calc.validateRun(run);
+  const errs = [...calc.validateRun(run), ...detail.validateDetail(run)];
   if (errs.length) throw new ValidationError(errs);
-  return write('runs', { ...run, interventions: [...(run.interventions || [])] });
+  return write('runs', { ...detail.finalizeRun(run), interventions: [...(run.interventions || [])] });
 }
 
 export async function deleteRun(id) {
   const run = await store.get('runs', id);
   if (run) await write('runs', { ...run, deleted: true });
+}
+
+/** 全部趟次（新到舊） */
+export async function listRuns() {
+  return (await store.getAll('runs')).sort(byNewest('depart'));
+}
+
+/** 還沒補完細節的趟次（新到舊） */
+export async function listPendingRuns() {
+  return (await listRuns()).filter(detail.needsDetail);
 }
 
 /** 曾填過的醫院，依使用次數排序 */

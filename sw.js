@@ -1,7 +1,7 @@
 // App Shell 離線快取（Cache-First）。僅快取同源 GET，絕不攔截或快取跨源／POST 請求。
 
 // 每次更新 App 檔案都要改版本號，手機才會抓到新版
-const CACHE_VERSION = 'emslog-v2';
+const CACHE_VERSION = 'emslog-v3';
 
 const APP_SHELL = [
   './',
@@ -12,11 +12,13 @@ const APP_SHELL = [
   './js/app.js',
   './js/model.js',
   './js/calc.js',
+  './js/detail.js',
   './js/store.js',
   './js/service.js',
   './js/sync.js',
   './js/ui/dom.js',
   './js/ui/forms.js',
+  './js/ui/detail.js',
   './js/ui/shift.js',
   './js/ui/records.js',
   './js/ui/stats.js',
@@ -28,7 +30,7 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE_VERSION)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => cache.addAll(APP_SHELL.map((u) => new Request(u, { cache: 'reload' }))))
       .then(() => self.skipWaiting())
   );
 });

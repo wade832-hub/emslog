@@ -9,8 +9,11 @@ const TZ = 'Asia/Taipei';
 const OVERDUE_HOURS = 12;
 const MAX_RECORDS_PER_REQUEST = 2000;
 const MAX_TEXT = 2000;
+const MAX_JSON = 45000; // 試算表單一儲存格上限為 50000 字
+const SCHEMA = 2; // 欄位有增加時加 1，App 會檢查
 
-// 欄位：[key, 試算表標題, 型別]   型別：s 字串、n 數字、b 布林、a 陣列、c 計算欄（只寫不讀）
+// 欄位：[key, 試算表標題, 型別]   型別：s 字串、n 數字、b 布林、a 陣列、c 計算欄（只寫不讀）、j JSON
+// 新欄位只能加在最後面，否則既有資料會錯位
 const SHEETS = {
   shifts: {
     name: '出勤',
@@ -38,6 +41,19 @@ const SHEETS = {
       ['note', '心得', 's'],
       ['updatedAt', '更新時間', 's'],
       ['deleted', '已刪除', 'b'],
+      ['memo', '記憶點', 's'],
+      ['complaint', '主訴', 's'],
+      ['ageBand', '年齡層', 's'],
+      ['sex', '性別', 's'],
+      ['timesText', '時間點（檢視用）', 's'],
+      ['vitalsText', '生命徵象（檢視用）', 's'],
+      ['assessText', '評估（檢視用）', 's'],
+      ['good', '做得好的', 's'],
+      ['improve', '下次改進', 's'],
+      ['advice', '學長建議', 's'],
+      ['discuss', '想再討論', 'b'],
+      ['detailDone', '細節已補完', 'b'],
+      ['detail', '細節資料（請勿修改）', 'j'],
     ],
   },
   ceCycles: {
@@ -103,6 +119,8 @@ function sheet_(type) {
     sh = ss.insertSheet(def.name);
   }
   const headers = def.cols.map((c) => c[1]);
+  const missing = headers.length - sh.getMaxColumns();
+  if (missing > 0) sh.insertColumnsAfter(sh.getMaxColumns(), missing);
   const first = sh.getRange(1, 1, 1, headers.length);
   if (first.getValues()[0].join('') !== headers.join('')) {
     first.setValues([headers]).setFontWeight('bold');
@@ -123,6 +141,7 @@ function toCell_(type, key, kind, rec) {
   }
   const v = rec[key];
   if (kind === 'b') return v === true ? 'TRUE' : '';
+  if (kind === 'j') return v && typeof v === 'object' ? JSON.stringify(v) : '';
   if (kind === 'a') return (Array.isArray(v) ? v : []).map(String).join('、');
   if (v === null || v === undefined) return '';
   return String(v).slice(0, MAX_TEXT);
@@ -134,6 +153,15 @@ function fromRow_(type, row) {
     const raw = row[i];
     const s = raw === null || raw === undefined ? '' : String(raw).trim();
     if (kind === 'c') return;
+    if (kind === 'j') {
+      if (!s) return;
+      try {
+        rec[key] = JSON.parse(s);
+      } catch (err) {
+        rec[key + 'Error'] = true; // 被手動改壞：告訴 App 保留手機上的版本
+      }
+      return;
+    }
     if (kind === 'b') rec[key] = s.toUpperCase() === 'TRUE' || s === '是' || s === '1';
     else if (kind === 'n') rec[key] = s === '' ? 0 : Number(s) || 0;
     else if (kind === 'a') rec[key] = s ? s.split(/[、,，]/).map((x) => x.trim()).filter(Boolean) : [];
@@ -162,6 +190,11 @@ function validRecord_(type, rec) {
   if (type === 'runs' && !isFinite(parseTime_(rec.depart))) return false;
   if (rec.deleted !== undefined && typeof rec.deleted !== 'boolean') return false;
   if (rec.archived !== undefined && typeof rec.archived !== 'boolean') return false;
+  if (rec.discuss !== undefined && typeof rec.discuss !== 'boolean') return false;
+  if (rec.detailDone !== undefined && typeof rec.detailDone !== 'boolean') return false;
+  if (rec.detail !== undefined && rec.detail !== null) {
+    if (typeof rec.detail !== 'object' || JSON.stringify(rec.detail).length > MAX_JSON) return false;
+  }
   if (rec.interventions !== undefined && !Array.isArray(rec.interventions)) return false;
   return true;
 }
@@ -202,7 +235,7 @@ function upsert_(type, records) {
 }
 
 function allData_() {
-  const out = {};
+  const out = { schema: SCHEMA };
   Object.keys(SHEETS).forEach((t) => (out[t] = readAll_(t)));
   return out;
 }
@@ -227,7 +260,7 @@ function doPost(e) {
   const secret = PropertiesService.getScriptProperties().getProperty('SECRET');
   if (!secret || body.secret !== secret) return json_({ ok: false, error: 'unauthorized' });
 
-  if (body.action === 'ping') return json_({ ok: true, data: { time: nowISO_() } });
+  if (body.action === 'ping') return json_({ ok: true, data: { time: nowISO_(), schema: SCHEMA } });
   if (body.action !== 'sync') return json_({ ok: false, error: 'unknown_action' });
 
   const records = Array.isArray(body.records) ? body.records : [];

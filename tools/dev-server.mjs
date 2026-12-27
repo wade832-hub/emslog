@@ -27,13 +27,13 @@ http
         let body;
         try { body = JSON.parse(raw); } catch { return send(res, 200, { ok: false, error: 'bad_json' }); }
         if (body.secret !== SECRET) return send(res, 200, { ok: false, error: 'unauthorized' });
-        if (body.action === 'ping') return send(res, 200, { ok: true, data: {} });
+        if (body.action === 'ping') return send(res, 200, { ok: true, data: { schema: Number(process.env.MOCK_SCHEMA || 2) } });
         for (const { type, record } of body.records || []) {
           if (!db[type] || !record?.id) continue;
           const cur = db[type].get(record.id);
           if (!cur || Date.parse(record.updatedAt) >= Date.parse(cur.updatedAt)) db[type].set(record.id, record);
         }
-        send(res, 200, { ok: true, data: Object.fromEntries(TYPES.map((t) => [t, [...db[t].values()]])) });
+        send(res, 200, { ok: true, data: { schema: Number(process.env.MOCK_SCHEMA || 2), ...Object.fromEntries(TYPES.map((t) => [t, [...db[t].values()]])) } });
       });
       return;
     }
