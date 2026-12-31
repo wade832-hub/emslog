@@ -1486,3 +1486,15 @@ button:disabled {
 .trend-svg polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .trend-svg circle { fill: var(--accent); }
 .trend-note { font-size: 0.8rem; }
+
+/* 評估：群組小標、收起來的其他類型 */
+.assess-group {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--text-3);
+}
+
+.fold-quiet { border-style: dashed; }
+.fold-quiet > summary { font-weight: 700; color: var(--text-2); }
+.fold[hidden] { display: none; }

@@ -136,3 +136,53 @@ test('previous value skips sets where the item was not measured', () => {
   assert.equal(d.previousValue(vitals, 0, 'hr'), null);
   assert.equal(d.previousValue(vitals, 2, 'temp'), null);
 });
+
+test('assessment groups follow the category and complaint', () => {
+  const run = (category, complaint = '', assess = {}) => {
+    const r = newRun('s', T('14:05'));
+    Object.assign(r, { category, complaint });
+    r.detail.assess = assess;
+    return r;
+  };
+  assert.deepEqual(d.relevantGroupKeys(run('車禍', '機車')), ['trauma', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('外科', '跌倒')), ['trauma', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('內科', '胸痛')), ['sample', 'opqrst', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('內科', '腹痛')), ['sample', 'opqrst', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('內科', '呼吸困難')), ['sample', 'breathing', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('內科', '低血糖')), ['sample', 'glucose', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('內科', '意識不清')), ['stroke', 'sample', 'glucose', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('內科', '疑似中風')), ['stroke', 'sample', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('OHCA', '非創傷性')), ['ohca', 'general']);
+  assert.deepEqual(d.relevantGroupKeys(run('其他', '溺水')), ['general']);
+  assert.deepEqual(d.relevantGroupKeys(run('', '')), ['general']);
+  // 已經填過的群組不會因為類別不符就被藏起來
+  assert.deepEqual(d.relevantGroupKeys(run('車禍', '機車', { sampleA: '否認' })), ['trauma', 'sample', 'general']);
+
+  const trauma = d.ASSESS_GROUPS.find((g) => g.key === 'trauma');
+  const keys = (r) => d.visibleFields(trauma, r).map((f) => f.key);
+  assert.equal(keys(run('車禍')).includes('protect'), true);
+  assert.equal(keys(run('外科')).includes('protect'), false, '安全帽／安全帶只在車禍顯示');
+  assert.equal(keys(run('外科', '', { protect: '有' })).includes('protect'), true);
+
+  const all = d.ASSESS_GROUPS.flatMap((g) => g.fields.map((f) => f.key));
+  assert.equal(new Set(all).size, all.length, '欄位 key 不可重複');
+});
+
+test('new assessment fields are kept, labelled and searchable', () => {
+  const r = sample();
+  Object.assign(r, { category: '車禍', complaint: '機車' });
+  r.detail.assess = { mechanism: '機車自摔', protect: '有', loc: '有', cmsBefore: '正常', cmsAfter: '異常', pain: '7', sampleA: '否認', painScore: '', bogus: 'x' };
+  const f = d.finalizeRun(r);
+  assert.deepEqual(Object.keys(f.detail.assess).sort(), ['cmsAfter', 'cmsBefore', 'loc', 'mechanism', 'pain', 'protect', 'sampleA']);
+  const items = d.assessItems(f);
+  const level = Object.fromEntries(items.map((i) => [i.label, i.level]));
+  assert.equal(level['曾短暫失去意識'], 'abnormal');
+  assert.equal(level['固定前末梢（循環／感覺／活動）'], 'normal');
+  assert.equal(level['固定後末梢（循環／感覺／活動）'], 'abnormal');
+  assert.equal(level['安全帽／安全帶'], 'info');
+  assert.equal(items.find((i) => i.label === '受傷機轉').text, true);
+  assert.equal(items.find((i) => i.label === '疼痛分數 0–10').text, false);
+  assert.equal(items.find((i) => i.label === 'A 過敏').group, 'SAMPLE 病史');
+  assert.match(f.assessText, /受傷機轉：機車自摔/);
+  assert.equal(d.matchesQuery(f, '自摔 否認'), true);
+});

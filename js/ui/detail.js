@@ -7,6 +7,8 @@ import { el, svgEl, clear, openModal, closeModal, showToast, formatDateWithWeekd
 import { openRunForm } from './forms.js';
 
 const MAX_TEXT = 2000;
+// 評估的文字欄短一點：全部塞進同一格 JSON，試算表單格有上限
+const ASSESS_TEXT_MAX = 500;
 
 function clockNow() {
   return formatTime(new Date());
@@ -46,11 +48,11 @@ function chips(options, value, onChange, label) {
   return { node: box, set: (v) => { current = v || ''; paint(); } };
 }
 
-function textInput(obj, key, placeholder, multiline = false) {
+function textInput(obj, key, placeholder, multiline = false, max = MAX_TEXT) {
   return el(multiline ? 'textarea' : 'input', {
     ...(multiline ? {} : { type: 'text' }),
     className: multiline ? 'textarea textarea-sm' : 'input',
-    maxlength: MAX_TEXT,
+    maxlength: max,
     placeholder,
     value: obj[key] || '',
     onInput: (e) => { obj[key] = e.target.value.trim(); },
@@ -196,7 +198,7 @@ export function openDetailForm(run) {
     },
     '主訴'
   );
-  complaintInput.addEventListener('input', () => complaintChips.set(r.complaint));
+  complaintInput.addEventListener('input', () => { complaintChips.set(r.complaint); openRelevant(); });
 
   // 時間點
   const clocks = {};
@@ -240,25 +242,35 @@ export function openDetailForm(run) {
   renderVitals();
 
   // 評估
+  // 跟這趟有關的群組直接顯示；其餘收進「其他類型的評估」，主訴改了會跟著搬動
   const groups = d.ASSESS_GROUPS.map((g) => {
-    const filled = g.fields.some((f) => assess[f.key]);
     const node = section(
       g.title,
-      filled || g.when(r),
-      ...g.fields.map((f) =>
+      d.groupFilled(g, r) || g.when(r),
+      g.hint ? el('div', { className: 'text-muted', text: g.hint }) : null,
+      ...d.visibleFields(g, r).map((f) =>
         field(
           f.label,
           f.options
             ? chips(f.options, assess[f.key], (v) => { assess[f.key] = v; }, f.label).node
-            : textInput(assess, f.key, f.placeholder)
+            : textInput(assess, f.key, f.placeholder, f.multiline === true, ASSESS_TEXT_MAX)
         )
       )
     );
     return { g, node };
   });
+  const assessMain = el('div', { className: 'form-stack' });
+  const assessOtherBody = el('div', { className: 'fold-body' });
+  const assessOther = el('details', { className: 'fold fold-quiet' }, el('summary', { text: '其他類型的評估' }), assessOtherBody);
   function openRelevant() {
-    for (const { g, node } of groups) if (g.when(r)) node.open = true;
+    const keys = new Set(d.relevantGroupKeys(r));
+    for (const { g, node } of groups) {
+      (keys.has(g.key) ? assessMain : assessOtherBody).appendChild(node);
+      if (g.when(r)) node.open = true;
+    }
+    assessOther.hidden = !assessOtherBody.children.length;
   }
+  openRelevant();
 
   const discussBox = el('input', {
     type: 'checkbox',
@@ -286,7 +298,8 @@ export function openDetailForm(run) {
         onClick: () => { vitals.push(newVital()); renderVitals(); },
       })
     ),
-    ...groups.map((x) => x.node),
+    assessMain,
+    assessOther,
     section('時間點', d.TIME_FIELDS.some(([k]) => r.detail.times[k]) || !r.return, ...timeRows),
     section(
       '檢討',
@@ -425,9 +438,12 @@ export function openRunView(run) {
     items.length
       ? block(
           '評估',
-          ...items.map((i) =>
-            el('div', { className: 'assess-row' }, el('span', { text: i.label }), el('span', { className: `badge ${LEVEL_CLASS[i.level]}`, text: i.value }))
-          )
+          ...items.flatMap((i, n) => [
+            n === 0 || items[n - 1].group !== i.group ? el('div', { className: 'assess-group', text: i.group }) : null,
+            i.text
+              ? text(i.label, i.value)
+              : el('div', { className: 'assess-row' }, el('span', { text: i.label }), el('span', { className: `badge ${LEVEL_CLASS[i.level]}`, text: i.value })),
+          ])
         )
       : null,
     times ? block('時間點', el('div', { text: times }), mins != null ? el('div', { className: 'text-muted', text: `現場停留 ${mins} 分鐘` }) : null) : null,

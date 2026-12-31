@@ -48,8 +48,15 @@ export const VITAL_FIELDS = [
 
 const TRI = ['無', '有', NOT_ASSESSED];
 const SIDE = ['無', '左側', '右側', NOT_ASSESSED];
+const OK3 = ['正常', '異常', NOT_ASSESSED];
+const YN3 = ['無', '有', '不明'];
+const SCORE10 = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
-/** 評估群組。when(run) 為 true 時表單預設展開。 */
+/**
+ * 評估群組。when(run) 為 true → 表單直接顯示並展開；其餘收進「其他類型的評估」。
+ * 欄位也可以有 when(run)，不符合就不顯示（已填過的除外）。hint 是群組開頭的一句提醒。
+ * 欄位 key 全部共用同一層（存在 detail.assess），不可重複。
+ */
 export const ASSESS_GROUPS = [
   {
     key: 'stroke',
@@ -80,13 +87,67 @@ export const ASSESS_GROUPS = [
     when: (r) => r.category === '外科' || r.category === '車禍',
     fields: [
       { key: 'mechanism', label: '受傷機轉', placeholder: '例：機車自摔、約 2 公尺墜落' },
+      { key: 'protect', label: '安全帽／安全帶', options: ['有', '無', '不適用', NOT_ASSESSED], when: (r) => r.category === '車禍' },
+      { key: 'loc', label: '曾短暫失去意識', options: TRI },
       { key: 'site', label: '受傷部位', placeholder: '例：右小腿變形' },
       { key: 'bleeding', label: '明顯外出血', options: TRI },
+      { key: 'cmsBefore', label: '固定前末梢（循環／感覺／活動）', options: OK3 },
+      { key: 'cmsAfter', label: '固定後末梢（循環／感覺／活動）', options: OK3 },
+      { key: 'pain', label: '疼痛分數 0–10', options: SCORE10 },
+    ],
+  },
+  {
+    key: 'sample',
+    title: 'SAMPLE 病史',
+    when: (r) => r.category === '內科',
+    hint: '問誰得到的可以順手寫，例如「家屬說」。沒問到就留白，不要寫「無」。',
+    fields: [
+      { key: 'sampleS', label: 'S 症狀', placeholder: '例：半小時前開始胸悶、冒冷汗' },
+      { key: 'sampleA', label: 'A 過敏', placeholder: '例：否認、對某類止痛藥過敏' },
+      { key: 'sampleM', label: 'M 用藥', placeholder: '例：高血壓藥、今天沒吃' },
+      { key: 'sampleP', label: 'P 過去病史', placeholder: '例：高血壓、糖尿病' },
+      { key: 'sampleL', label: 'L 最後進食', placeholder: '例：中午 12 點吃便當' },
+      { key: 'sampleE', label: 'E 事件經過', placeholder: '例：看電視時突然不舒服', multiline: true },
+    ],
+  },
+  {
+    key: 'opqrst',
+    title: 'OPQRST 疼痛描述',
+    when: (r) => /痛/.test(r.complaint || ''),
+    fields: [
+      { key: 'painOnset', label: 'O 發作情形', placeholder: '例：休息時突然開始' },
+      { key: 'painProvoke', label: 'P 誘發／緩解', placeholder: '例：深呼吸更痛、坐著比較好' },
+      { key: 'painQuality', label: 'Q 性質', placeholder: '例：悶、壓迫感，盡量用病人原話' },
+      { key: 'painRegion', label: 'R 位置／放射', placeholder: '例：胸口，放射到左肩' },
+      { key: 'painScore', label: 'S 程度 0–10', options: SCORE10 },
+      { key: 'painTime', label: 'T 持續時間', placeholder: '例：約 30 分鐘、一陣一陣' },
+    ],
+  },
+  {
+    key: 'breathing',
+    title: '呼吸評估',
+    when: (r) => /呼吸|喘/.test(r.complaint || ''),
+    fields: [
+      { key: 'speak', label: '說話', options: ['完整句子', '只能短句', '只能單字', '無法說話', NOT_ASSESSED] },
+      { key: 'posture', label: '姿勢', options: ['可平躺', '要坐著才能呼吸', '前傾撐著', NOT_ASSESSED] },
+      { key: 'wheeze', label: '喘鳴音', options: TRI },
+      { key: 'accessory', label: '使用呼吸輔助肌', options: TRI },
+    ],
+  },
+  {
+    key: 'glucose',
+    title: '血糖相關',
+    when: (r) => /意識|血糖/.test(r.complaint || ''),
+    hint: '血糖值請填在上面的生命徵象。',
+    fields: [
+      { key: 'dm', label: '糖尿病史', options: YN3 },
+      { key: 'dmMeds', label: '降血糖藥或胰島素', options: YN3 },
     ],
   },
   {
     key: 'general',
-    title: '其他評估',
+    title: '瞳孔與其他發現',
+    always: true,
     when: () => false,
     fields: [
       { key: 'pupils', label: '瞳孔', options: ['等大有反應', '不等大', '無反應', NOT_ASSESSED] },
@@ -165,11 +226,27 @@ export function assessItems(run) {
       let level = 'info';
       if (value === NOT_ASSESSED) level = 'missed';
       else if (f.options === TRI || f.options === SIDE) level = value === '無' ? 'normal' : 'abnormal';
+      else if (f.options === OK3) level = value === '正常' ? 'normal' : 'abnormal';
       else if (f.key === 'pupils') level = value === '等大有反應' ? 'normal' : 'abnormal';
-      out.push({ group: g.title, label: f.label, value, level });
+      out.push({ group: g.title, label: f.label, value, level, text: !f.options });
     }
   }
   return out;
+}
+
+/** 這個群組有沒有任何一欄填過 */
+export function groupFilled(group, run) {
+  return group.fields.some((f) => has(run.detail?.assess?.[f.key]));
+}
+
+/** 表單要直接顯示的群組 key（依序）：跟這趟的類別／主訴有關、已經填過、或一律顯示的 */
+export function relevantGroupKeys(run) {
+  return ASSESS_GROUPS.filter((g) => g.always || g.when(run) || groupFilled(g, run)).map((g) => g.key);
+}
+
+/** 群組裡這趟要顯示的欄位（欄位自己的 when 不符合就略過，但已填過的照樣顯示） */
+export function visibleFields(group, run) {
+  return group.fields.filter((f) => !f.when || f.when(run) || has(run.detail?.assess?.[f.key]));
 }
 
 export function assessText(run) {
