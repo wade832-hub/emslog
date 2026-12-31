@@ -181,7 +181,8 @@ function trendCard(t, setCount) {
 
 // ---------- 補細節表單 ----------
 
-export function openDetailForm(run) {
+/** focus：'vitals' 或 'times'，開啟後直接捲到那一段 */
+export function openDetailForm(run, { focus = null } = {}) {
   const r = d.normalizeRun(run);
   const assess = r.detail.assess;
   const errBox = el('div', { className: 'form-error', role: 'alert', hidden: true });
@@ -278,6 +279,8 @@ export function openDetailForm(run) {
     onChange: (e) => { r.discuss = e.target.checked; },
   });
 
+  let vitalsSection = null;
+  let timesSection = null;
   const body = el(
     'div',
     { className: 'form-stack' },
@@ -287,7 +290,7 @@ export function openDetailForm(run) {
     field('主訴', complaintInput, complaintChips.node),
     field('年齡層', chips(d.AGE_BANDS, r.ageBand, (v) => { r.ageBand = v; }, '年齡層').node),
     field('性別', chips(d.SEXES, r.sex, (v) => { r.sex = v; }, '性別').node),
-    section(
+    (vitalsSection = section(
       '生命徵象',
       true,
       vitalList,
@@ -297,10 +300,10 @@ export function openDetailForm(run) {
         text: '+ 再加一組',
         onClick: () => { vitals.push(newVital()); renderVitals(); },
       })
-    ),
+    )),
     assessMain,
     assessOther,
-    section('時間點', d.TIME_FIELDS.some(([k]) => r.detail.times[k]) || !r.return, ...timeRows),
+    (timesSection = section('時間點', d.TIME_FIELDS.some(([k]) => r.detail.times[k]) || !r.return, ...timeRows)),
     section(
       '檢討',
       true,
@@ -369,12 +372,18 @@ export function openDetailForm(run) {
         : null,
       el('button', {
         type: 'button',
-        className: 'btn btn-primary btn-flex-1',
+        className: 'btn btn-success btn-flex-2',
         text: r.return ? '補完了' : '儲存',
         onClick: () => save(Boolean(r.return)),
       }),
     ],
   });
+
+  const target = focus === 'times' ? timesSection : focus === 'vitals' ? vitalsSection : null;
+  if (target) {
+    target.open = true;
+    requestAnimationFrame(() => target.scrollIntoView({ block: 'start' }));
+  }
 }
 
 // ---------- 案件回顧 ----------

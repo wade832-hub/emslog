@@ -191,7 +191,7 @@ export function setTheme(mode) {
   }
   const meta = document.getElementById('meta-theme-color');
   if (meta) {
-    meta.setAttribute('content', '#0f172a');
+    meta.setAttribute('content', '#111418');
   }
 }
 
