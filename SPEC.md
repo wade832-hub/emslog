@@ -34,6 +34,8 @@
   - 細節（全部選填）：`memo` 記憶點, `complaint` 主訴, `ageBand` 年齡層, `sex`, `good`, `improve`, `advice`, `discuss` 想再討論, `detailDone` 已補完, `detail`（時間點、多組生命徵象、評估；結構見 `js/detail.js`）
   - `timesText`／`vitalsText`／`assessText`：存檔時由 `detail` 產生，只供在試算表上閱讀
   - 待補＝已返隊、非取消空跑、`detailDone` 不為 true
+  - 生命徵象檢查分兩層：超出 `VITAL_FIELDS` 可記錄範圍 → 擋下不存；落在 `VITAL_REVIEW` 常見範圍外、舒張壓 ≥ 收縮壓、意識與 GCS 對不上 → 只提醒，使用者確認後照原樣存（`detail.vitalWarnings`）。都只是抓打錯，不是臨床判斷。
+  - 同一項目量過兩次以上 → 案件回顧顯示變化小圖（`detail.vitalTrends`）；表單在欄位標題旁顯示「前次」數值。
 - **ceCycle 繼續教育週期**：`level` 證照等級（EMT-1／EMT-2／EMT-P）, `startDate`, `expiryDate`（`YYYY-MM-DD`）, `requiredHours`, `archived`
 - **ceCourse 課程**：`cycleId`, `date`, `name`, `organizer` 主辦單位, `hours`, `category` 課程類別, `certNo` 證明字號
 

@@ -1430,3 +1430,59 @@ button:disabled {
 .run-summary { display: flex; flex-direction: column; gap: 6px; }
 .run-title { font-weight: 800; overflow-wrap: anywhere; }
 .run-memo { color: var(--text-2); overflow-wrap: anywhere; }
+
+/* 生命徵象：前次數值、請再確認、變化趨勢 */
+.vital-grid { align-items: end; }
+
+.vital-prev {
+  display: block;
+  white-space: nowrap;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.vital-warn {
+  margin: 0;
+  padding: 8px 10px 8px 26px;
+  border: 1px solid var(--warn-border);
+  border-radius: var(--radius-sm);
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.vital-warn[hidden] { display: none; }
+.vital-warn li + li { margin-top: 4px; }
+
+.trend-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.trend-card {
+  margin: 0;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border-subtle);
+  min-width: 0;
+}
+
+.trend-card figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+}
+
+.trend-card figcaption .vital-label { flex-basis: 100%; margin-bottom: 0; }
+.trend-card figcaption b { overflow-wrap: anywhere; }
+.trend-delta { font-size: 0.85rem; font-weight: 700; color: var(--text-3); }
+
+.trend-svg { display: block; width: 100%; height: 44px; margin-top: 6px; overflow: visible; }
+.trend-svg polyline { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend-svg circle { fill: var(--accent); }
+.trend-note { font-size: 0.8rem; }

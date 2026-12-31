@@ -3,7 +3,7 @@
 import * as service from '../service.js';
 import * as d from '../detail.js';
 import { formatTime } from '../model.js';
-import { el, clear, openModal, closeModal, showToast, formatDateWithWeekday, formatTimeRange } from './dom.js';
+import { el, svgEl, clear, openModal, closeModal, showToast, formatDateWithWeekday, formatTimeRange } from './dom.js';
 import { openRunForm } from './forms.js';
 
 const MAX_TEXT = 2000;
@@ -80,9 +80,22 @@ function numInput(vital, [key, label, unit, , , decimal]) {
 
 const VF = Object.fromEntries(d.VITAL_FIELDS.map((f) => [f[0], f]));
 
-function vitalCard(vital, index, onRemove) {
+function vitalCard(vital, index, onRemove, vitals = []) {
   const small = (label, ...nodes) =>
     el('div', { className: 'vital-cell' }, el('span', { className: 'vital-label', text: label }), ...nodes);
+  // 標題後面附上同一項目上一組的數值，方便比對有沒有變化
+  const withPrev = (label, ...keys) => {
+    const prev = keys.map((k) => d.previousValue(vitals, index, k));
+    if (prev.every((n) => n === null)) return label;
+    return [label, el('span', { className: 'vital-prev', text: `前次 ${prev.map((n) => (n === null ? '?' : n)).join('/')}` })];
+  };
+  const cell = (label, ...nodes) => el('div', { className: 'vital-cell' }, el('span', { className: 'vital-label' }, label), ...nodes);
+  const warnBox = el('ul', { className: 'vital-warn', role: 'status', hidden: true });
+  const refreshWarn = () => {
+    const warns = d.vitalWarnings(vital);
+    warnBox.replaceChildren(...warns.map((w) => el('li', { text: `${w}，請再確認` })));
+    warnBox.hidden = !warns.length;
+  };
   const timeInput = el('input', {
     type: 'time',
     className: 'input',
@@ -90,7 +103,7 @@ function vitalCard(vital, index, onRemove) {
     value: vital.time || '',
     onInput: (e) => { vital.time = e.target.value; },
   });
-  return el(
+  const card = el(
     'div',
     { className: 'vital-card' },
     el(
@@ -106,21 +119,60 @@ function vitalCard(vital, index, onRemove) {
       }),
       el('button', { type: 'button', className: 'btn btn-danger btn-sm', text: '移除', onClick: onRemove })
     ),
-    small('意識', chips(d.AVPU, vital.avpu, (v) => { vital.avpu = v; }, '意識').node),
+    small('意識', chips(d.AVPU, vital.avpu, (v) => { vital.avpu = v; refreshWarn(); }, '意識').node),
     el(
       'div',
       { className: 'vital-grid' },
-      small('血壓 mmHg', el('div', { className: 'bp-row' }, numInput(vital, VF.sbp), el('span', { text: '/' }), numInput(vital, VF.dbp))),
-      small('脈搏 次/分', numInput(vital, VF.hr)),
-      small('呼吸 次/分', numInput(vital, VF.rr)),
-      small('血氧 %', numInput(vital, VF.spo2)),
-      small('血糖 mg/dL', numInput(vital, VF.glucose)),
-      small('體溫 °C', numInput(vital, VF.temp))
+      cell(withPrev('血壓 mmHg', 'sbp', 'dbp'), el('div', { className: 'bp-row' }, numInput(vital, VF.sbp), el('span', { text: '/' }), numInput(vital, VF.dbp))),
+      cell(withPrev('脈搏 次/分', 'hr'), numInput(vital, VF.hr)),
+      cell(withPrev('呼吸 次/分', 'rr'), numInput(vital, VF.rr)),
+      cell(withPrev('血氧 %', 'spo2'), numInput(vital, VF.spo2)),
+      cell(withPrev('血糖 mg/dL', 'glucose'), numInput(vital, VF.glucose)),
+      cell(withPrev('體溫 °C', 'temp'), numInput(vital, VF.temp))
     ),
     small('測血氧時', chips(d.O2_OPTIONS, vital.o2, (v) => { vital.o2 = v; }, '測血氧時').node),
     small(
       'GCS（E / V / M）',
       el('div', { className: 'gcs-row' }, numInput(vital, VF.e), numInput(vital, VF.v), numInput(vital, VF.m))
+    ),
+    warnBox
+  );
+  card.addEventListener('input', refreshWarn);
+  refreshWarn();
+  return card;
+}
+
+// ---------- 趨勢圖 ----------
+
+const fmtDelta = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '持平');
+
+/** 一個項目的小折線圖：橫軸是第幾組，縱軸依該項目自己的最小／最大值 */
+function trendCard(t, setCount) {
+  const W = 160;
+  const H = 44;
+  const PAD = 6;
+  const values = t.points.map((p) => p.value);
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const x = (i) => PAD + (setCount > 1 ? (i / (setCount - 1)) * (W - PAD * 2) : (W - PAD * 2) / 2);
+  const y = (v) => (max === min ? H / 2 : H - PAD - ((v - min) / (max - min)) * (H - PAD * 2));
+  const xy = t.points.map((p) => [Math.round(x(p.index) * 10) / 10, Math.round(y(p.value) * 10) / 10]);
+  const unit = t.unit === '%' || t.unit === '°C' ? t.unit : '';
+  return el(
+    'figure',
+    { className: 'trend-card' },
+    el(
+      'figcaption',
+      null,
+      el('span', { className: 'vital-label', text: t.unit && !unit ? `${t.label} ${t.unit}` : t.label }),
+      el('b', { className: 'tabular', text: `${values.join(' → ')}${unit}` }),
+      el('span', { className: 'trend-delta tabular', text: fmtDelta(t.delta) })
+    ),
+    svgEl(
+      'svg',
+      { viewBox: `0 0 ${W} ${H}`, class: 'trend-svg', role: 'img', 'aria-label': `${t.label}依序 ${values.join('、')}` },
+      svgEl('polyline', { points: xy.map((p) => p.join(',')).join(' ') }),
+      ...xy.map(([cx, cy]) => svgEl('circle', { cx, cy, r: 3 }))
     )
   );
 }
@@ -181,7 +233,7 @@ export function openDetailForm(run) {
           if (!d.isEmptyVital(v) && !window.confirm(`確定移除第 ${i + 1} 組生命徵象？`)) return;
           vitals.splice(vitals.indexOf(v), 1);
           renderVitals();
-        })
+        }, vitals)
       )
     );
   };
@@ -258,6 +310,16 @@ export function openDetailForm(run) {
       if (!val) r.detail.times[key] = null;
       else if (!old || formatTime(old) !== val) r.detail.times[key] = d.isoFromClock(r.depart, val);
     }
+    // 明顯打錯的先擋下；只是偏離常見範圍的列出來問一次，照使用者輸入的存，不自動修改
+    const errs = d.validateDetail(r);
+    if (errs.length) {
+      errBox.textContent = errs.join('\n');
+      errBox.hidden = false;
+      errBox.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const warns = d.reviewWarnings(r);
+    if (warns.length && !window.confirm(`以下數值請再確認：\n\n${warns.map((w) => `・${w}`).join('\n')}\n\n數值會照你輸入的儲存。確定儲存？`)) return;
     try {
       // 表單開著時背景同步可能更新過這筆：以最新版為底，只覆寫本表單的欄位
       const latest = await service.getRun(r.id);
@@ -313,6 +375,7 @@ export function openRunView(run) {
     value ? el('div', { className: 'view-text' }, el('span', { className: 'vital-label', text: label }), el('div', { text: value })) : null;
 
   const vitals = r.detail.vitals.filter((v) => !d.isEmptyVital(v));
+  const trends = d.vitalTrends(r);
   const items = d.assessItems(r);
   const mins = d.sceneMinutes(r);
   const times = d.timesText(r);
@@ -352,6 +415,13 @@ export function openRunView(run) {
           )
         : [el('div', { className: 'text-muted', text: '沒有紀錄' })])
     ),
+    trends.length
+      ? block(
+          '變化',
+          el('div', { className: 'trend-grid' }, ...trends.map((t) => trendCard(t, vitals.length))),
+          el('div', { className: 'text-muted trend-note', text: '橫軸是第幾組，每張圖的高低只跟自己比。' })
+        )
+      : null,
     items.length
       ? block(
           '評估',

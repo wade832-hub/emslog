@@ -1,7 +1,7 @@
 // App Shell 離線快取（Cache-First）。僅快取同源 GET，絕不攔截或快取跨源／POST 請求。
 
 // 每次更新 App 檔案都要改版本號，手機才會抓到新版
-const CACHE_VERSION = 'emslog-v3';
+const CACHE_VERSION = 'emslog-v4';
 
 const APP_SHELL = [
   './',

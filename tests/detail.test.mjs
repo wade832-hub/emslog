@@ -84,3 +84,55 @@ test('search combines words and dates', () => {
 test('intervention names are safe for the sheet separator', () => {
   for (const i of INTERVENTIONS) assert.doesNotMatch(i, /[、,，]/);
 });
+
+test('review warnings flag likely typos without blocking the save', () => {
+  assert.deepEqual(d.vitalWarnings({ sbp: 120, dbp: 80, hr: 88, rr: 18, spo2: 98, temp: 36.5, glucose: 110 }), []);
+  assert.deepEqual(d.vitalWarnings({ hr: 180 }), ['脈搏 180 次/分 偏離常見範圍']);
+  assert.deepEqual(d.vitalWarnings({ spo2: 85, temp: 39.5 }), ['血氧 85% 偏離常見範圍', '體溫 39.5°C 偏離常見範圍']);
+  assert.deepEqual(d.vitalWarnings({ sbp: 80, dbp: 120 }), ['舒張壓 120 不應大於或等於收縮壓 80，是否填反']);
+  assert.deepEqual(d.vitalWarnings({ avpu: '清', e: 3, v: 5, m: 6 }), ['意識記為「清」，但 GCS 睜眼是 E3']);
+  assert.deepEqual(d.vitalWarnings({ avpu: '否', e: 1, v: 1, m: 4 }), ['意識記為「否」，但 GCS 總分是 6']);
+  assert.deepEqual(d.vitalWarnings({ avpu: '否', e: 1, v: 1, m: 1 }), []);
+  // 明顯不可能的數字交給 validateDetail 擋，這裡不重複提醒
+  assert.deepEqual(d.vitalWarnings({ hr: 999, sbp: 'abc' }), []);
+  // 0 是有填的值
+  assert.deepEqual(d.vitalWarnings({ hr: 0 }), ['脈搏 0 次/分 偏離常見範圍']);
+
+  const r = sample();
+  r.detail.vitals = [{ hr: 90 }, { sbp: 70, dbp: 40 }];
+  assert.deepEqual(d.reviewWarnings(r), ['第 2 組：收縮壓 70 mmHg 偏離常見範圍']);
+  assert.deepEqual(d.validateDetail(r), [], '提醒不算錯誤');
+  assert.deepEqual(d.reviewWarnings({}), []);
+});
+
+test('trends need at least two readings of the same item', () => {
+  const r = sample();
+  r.detail.vitals = [
+    { time: '14:15', sbp: 182, dbp: 100, hr: 96, spo2: 94, e: 4, v: 5, m: 6 },
+    { time: '' },
+    { time: '14:25', sbp: 170, hr: 90, temp: 36.8, e: 4, v: 4, m: 6 },
+    { time: '14:40', sbp: 165, dbp: 92, hr: 'x', e: 4, v: 5 },
+  ];
+  const t = d.vitalTrends(r);
+  assert.deepEqual(t.map((x) => x.key), ['sbp', 'dbp', 'hr', 'gcs']);
+  const sbp = t[0];
+  assert.deepEqual(sbp.points, [
+    { index: 0, time: '14:15', value: 182 },
+    { index: 1, time: '14:25', value: 170 },
+    { index: 2, time: '14:40', value: 165 },
+  ]);
+  assert.equal(sbp.delta, -17);
+  assert.deepEqual(t[1].points.map((p) => p.index), [0, 2], '空白組不佔位置，沒量的那組跳過');
+  assert.deepEqual(t[2].points.map((p) => p.value), [96, 90], '非數字不畫');
+  assert.deepEqual(t[3].points.map((p) => p.value), [15, 14], 'GCS 三項都有才算總分');
+  assert.deepEqual(d.vitalTrends({}), []);
+  assert.deepEqual(d.vitalTrends({ detail: { vitals: [{ hr: 80 }] } }), []);
+});
+
+test('previous value skips sets where the item was not measured', () => {
+  const vitals = [{ hr: 96 }, { sbp: 120 }, { hr: null }];
+  assert.equal(d.previousValue(vitals, 2, 'hr'), 96);
+  assert.equal(d.previousValue(vitals, 2, 'sbp'), 120);
+  assert.equal(d.previousValue(vitals, 0, 'hr'), null);
+  assert.equal(d.previousValue(vitals, 2, 'temp'), null);
+});

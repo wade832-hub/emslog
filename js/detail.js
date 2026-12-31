@@ -246,6 +246,98 @@ export function validateDetail(run) {
   return errs;
 }
 
+/**
+ * 「請再確認」範圍：落在外面不擋存檔，只提醒可能打錯或值得複測，不是臨床判斷。
+ * 明顯不可能的數字由 VITAL_FIELDS 的最小／最大直接擋下。
+ */
+export const VITAL_REVIEW = {
+  sbp: [80, 200],
+  dbp: [40, 120],
+  hr: [40, 150],
+  rr: [8, 30],
+  spo2: [90, 100],
+  glucose: [60, 300],
+  temp: [35, 39],
+};
+
+const VITAL_MAP = new Map(VITAL_FIELDS.map((f) => [f[0], f]));
+
+/** 已填、是數字、而且在可記錄範圍內才回傳數值；否則 null（交給 validateDetail 處理） */
+function usableNumber(v, key) {
+  if (!has(v[key])) return null;
+  const [, , , min, max] = VITAL_MAP.get(key);
+  const n = Number(v[key]);
+  return Number.isFinite(n) && n >= min && n <= max ? n : null;
+}
+
+/** 一組生命徵象裡值得再看一眼的地方 → 提醒文字陣列（不擋存檔） */
+export function vitalWarnings(v) {
+  const out = [];
+  for (const [key, [lo, hi]] of Object.entries(VITAL_REVIEW)) {
+    const n = usableNumber(v, key);
+    if (n === null || (n >= lo && n <= hi)) continue;
+    const [, label, unit] = VITAL_MAP.get(key);
+    out.push(`${label} ${n}${unit === '%' || unit === '°C' ? unit : ` ${unit}`} 偏離常見範圍`);
+  }
+  const sbp = usableNumber(v, 'sbp');
+  const dbp = usableNumber(v, 'dbp');
+  if (sbp !== null && dbp !== null && dbp >= sbp) out.push(`舒張壓 ${dbp} 不應大於或等於收縮壓 ${sbp}，是否填反`);
+  const e = usableNumber(v, 'e');
+  const total = gcsTotal(v);
+  if (v.avpu === '清' && e !== null && e !== 4) out.push(`意識記為「清」，但 GCS 睜眼是 E${e}`);
+  if (v.avpu === '否' && total !== null && Number.isFinite(total) && total > 3) out.push(`意識記為「否」，但 GCS 總分是 ${total}`);
+  return out;
+}
+
+/** 整趟的提醒，前面加上第幾組 */
+export function reviewWarnings(run) {
+  const out = [];
+  (run.detail?.vitals || []).forEach((v, i) => {
+    for (const w of vitalWarnings(v)) out.push(`第 ${i + 1} 組：${w}`);
+  });
+  return out;
+}
+
+const TREND_FIELDS = [
+  ['sbp', '收縮壓', 'mmHg'],
+  ['dbp', '舒張壓', 'mmHg'],
+  ['hr', '脈搏', '次/分'],
+  ['rr', '呼吸', '次/分'],
+  ['spo2', '血氧', '%'],
+  ['gcs', 'GCS', ''],
+  ['glucose', '血糖', 'mg/dL'],
+  ['temp', '體溫', '°C'],
+];
+
+/**
+ * 量過兩次以上的項目 → [{ key, label, unit, points:[{ index, time, value }], delta }]
+ * index 是第幾組（從 0 起算，空白組不算），delta = 最後一次 − 第一次。
+ */
+export function vitalTrends(run) {
+  const sets = (run.detail?.vitals || []).filter((v) => !isEmptyVital(v));
+  const out = [];
+  for (const [key, label, unit] of TREND_FIELDS) {
+    const points = [];
+    sets.forEach((v, index) => {
+      const value = key === 'gcs' ? (['e', 'v', 'm'].every((k) => usableNumber(v, k) !== null) ? gcsTotal(v) : null) : usableNumber(v, key);
+      if (value !== null) points.push({ index, time: v.time || '', value });
+    });
+    if (points.length < 2) continue;
+    const delta = Math.round((points[points.length - 1].value - points[0].value) * 10) / 10;
+    out.push({ key, label, unit, points, delta });
+  }
+  return out;
+}
+
+/** 同一項目上一組有填的數值（給表單顯示「前次」），沒有就回傳 null */
+export function previousValue(vitals, index, key) {
+  for (let i = index - 1; i >= 0; i--) {
+    const n = usableNumber(vitals[i], key);
+    if (n !== null) return n;
+  }
+  return null;
+}
+
 /** 存檔前整理：移除空白項目，並產生試算表上好讀的文字欄 */
 export function finalizeRun(run) {
   const r = normalizeRun(run);
